@@ -25,12 +25,12 @@ export const timetableData: Record<string, { StudioA: any[], StudioB: any[] }> =
   "Wednesday": {
     StudioA: [
       { time: "5:00PM", batch: "1st year KTK kids 2025", form: "Kathak", faculty: "Harshitha" },
+      { time: "6:00 PM", batch: "2nd year Kids Kathak 2", form: "Kathak", faculty: "Bhavana/ Ananya" },
       { time: "6:00 PM", batch: "5th year kids - (Aarabhi Batch)", form: "Kathak", faculty: "Rohini P" },
       { time: "7:00 PM", batch: "Mix 1 + Senior - (Saanchi Batch) + 6th Year Adults - (Sanika Batch)", form: "Kathak", faculty: "NR" }
     ],
     StudioB: [
       { time: "5:00PM", batch: "2026 BTYM batch", form: "Bntym", faculty: "Indu" },
-      { time: "6:00 PM", batch: "2nd year Kids Kathak 2", form: "Kathak", faculty: "Bhavana/ Ananya" },
       { time: "8:00 PM", batch: "1st year KTK Adults 1 2025", form: "Kathak", faculty: "Apoorva" }
     ]
   },
