@@ -7,8 +7,7 @@ export const timetableData: Record<string, { StudioA: any[], StudioB: any[] }> =
     ],
     StudioB: [
       { time: "5:00 PM", batch: "3rd year BTYM kids", form: "Bntym", faculty: "Medhavini" },
-      { time: "6:00 PM", batch: "2nd year Btym Kids 1", form: "Bntym", faculty: "Meera" },
-      { time: "7:00 PM", batch: "1st year Btym Kids 2025", form: "Bntym", faculty: "Manasa" }
+      { time: "6:00 PM", batch: "2nd year Btym Kids 1", form: "Bntym", faculty: "Meera" }
     ]
   },
   "Tuesday": {
