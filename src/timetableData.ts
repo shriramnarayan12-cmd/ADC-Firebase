@@ -59,7 +59,7 @@ export const timetableData: Record<string, { StudioA: any[], StudioB: any[] }> =
   },
   "Saturday": {
     StudioA: [
-      { time: "7:00 AM", batch: "5th Year - (Ranjan Batch)", form: "Kathak", faculty: "Apoorva" },
+      { time: "7:00 AM", batch: "5th Year - (Mokshasara Batch)", form: "Kathak", faculty: "Apoorva" },
       { time: "5:00 PM", batch: "Jatiswara Aditi's Batch + Smruthi Adult", form: "Bntym", faculty: "Indu" },
       { time: "6:00 PM", batch: "6th Year kids - (Dyuthi Batch) + Meera", form: "Bntym", faculty: "Medhavini" },
       { time: "7:00 PM", batch: "7th Year Teenagers - (Ojas Batch) + Intermediate A", form: "Bntym", faculty: "NR" }
@@ -67,7 +67,7 @@ export const timetableData: Record<string, { StudioA: any[], StudioB: any[] }> =
     StudioB: [
       { time: "7:00 AM", batch: "6th+7th Year (Dimple Batch)", form: "Kathak", faculty: "Maanvi" },
       { time: "8:00 AM", batch: "2nd year Kathak adults batch 1", form: "Kathak", faculty: "Maanvi" },
-      { time: "5:00 PM", batch: "1st year KTK Adults 2 2025", form: "Kathak", faculty: "Sanchita" },
+      { time: "5:00 PM", batch: "1st & 2nd year mix KTK Adults 2", form: "Kathak", faculty: "Sanchita" },
       { time: "6:00 PM", batch: "Split Batch of Rasikapriya and GB", form: "Bntym", faculty: "Meera" }
     ]
   },
@@ -76,14 +76,14 @@ export const timetableData: Record<string, { StudioA: any[], StudioB: any[] }> =
       { time: "7:00 AM", batch: "6th+7th Year (Dimple Batch)", form: "Kathak", faculty: "Maanvi" },
       { time: "8:00 AM", batch: "2nd year Kathak adults batch 1", form: "Kathak", faculty: "Maanvi" },
       { time: "9:00 AM", batch: "Split Batch of Rasikapriya and GB", form: "Bntym", faculty: "Meera" },
-      { time: "10:00 AM", batch: "1st year KTK Adults 2 2025", form: "Kathak", faculty: "Sanchita" },
+      { time: "10:00 AM", batch: "1st & 2nd year mix KTK Adults 2", form: "Kathak", faculty: "Sanchita" },
       { time: "11:00 AM", batch: "6th Year kids - (Dyuthi Batch) + Meera", form: "Bntym", faculty: "Medhavini" }
     ],
     StudioB: [
       { time: "7:00 AM", batch: "BTYM Seniors / OJAS Batch", form: "Bntym", faculty: "NR" },
       { time: "8:00 AM", batch: "BTYM Seniors / OJAS Batch", form: "Bntym", faculty: "NR" },
       { time: "9:00 AM", batch: "Jatiswara Aditi's Batch + Smruthi Adult", form: "Bntym", faculty: "Indu" },
-      { time: "10:00 AM", batch: "5th Year - (Ranjan Batch)", form: "Kathak", faculty: "Apoorva" }
+      { time: "10:00 AM", batch: "5th Year - (Mokshasara Batch)", form: "Kathak", faculty: "Apoorva" }
     ]
   }
 };
