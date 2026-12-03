@@ -1588,49 +1588,127 @@ const stats = liveStats[selectedStudent.reg_no] || { present: 0, total: 0, perce
 
   const exportAttendanceToExcel = async () => {
     if (!isLoggedIn || !auth.currentUser) return;
-    if (!attendanceDate || !currentBatchName) return alert("Please select a date first.");
-    const selectedMonth = attendanceDate.substring(0, 7);
+    if (!currentBatchName) return alert("Please select a batch first.");
 
     try {
-        // --- PHASE 3 OPTIMIZATION: ZERO READS ---
+        // --- ALL-TIME EXPORT (ZERO EXTRA READS) ---
         const allData: Record<string, any> = {};
         allBatchAttendance.forEach((data) => {
-            if (data.date && data.date.startsWith(selectedMonth)) {
+            if (data.date) {
                 allData[data.date] = data;
             }
         });
 
-        const monthlyDates = Object.keys(allData).sort();
+        const allDates = Object.keys(allData).sort();
+        if (allDates.length === 0) return alert("No attendance records found for this batch.");
 
-        if (monthlyDates.length === 0) return alert("No records found for this month.");
-
-        const attendanceSheet = filteredData.map(student => {
-            const name = student.name;
-            const regNo = student.reg_no;
-            const joinDate = student.batch_join_date || "2000-01-01";
-            
-            const row: any = { "STUDENT NAME": name, "REG NO": regNo };
-            monthlyDates.forEach(date => {
-                // EXCEL FIX: Print a dash if the class happened before they joined!
-                if (date < joinDate) {
-                    row[date] = "-"; 
-                } else {
-                    row[date] = (allData[date].presentStudents && allData[date].presentStudents.includes(regNo)) ? "P" : "A";
-                }
-            });
-            return row;
+        // Sheet 1 includes ONLY Regular & Re-Scheduled sessions (skips Cancelled & Holiday)
+        const validDates = allDates.filter(date => {
+            const type = (allData[date].sessionType || "Regular").trim();
+            return type === "Regular" || type === "Re-Scheduled";
         });
 
-        const notesSheet = monthlyDates.map(date => ({
+        // 1. Get ALL currently active students in this batch (ignores search box filter)
+        const activeBatchStudents = currentData.filter(
+            s => !s.isArchived && (s.new_batch || s.batch_name) === currentBatchName
+        );
+        const activeRegSet = new Set(activeBatchStudents.map(s => String(s.reg_no)));
+
+        // 2. Find any archived/shifted students who appeared in historical sessions for this batch
+        const pastRegNos = new Set<string>();
+        validDates.forEach(date => {
+            const rec = allData[date];
+            if (Array.isArray(rec.roster)) {
+                rec.roster.forEach((rNo: any) => {
+                    const id = String(rNo);
+                    if (!activeRegSet.has(id)) pastRegNos.add(id);
+                });
+            }
+            if (Array.isArray(rec.presentStudents)) {
+                rec.presentStudents.forEach((rNo: any) => {
+                    const id = String(rNo);
+                    if (!activeRegSet.has(id)) pastRegNos.add(id);
+                });
+            }
+        });
+
+        const pastBatchStudents = Array.from(pastRegNos)
+            .map(rNo => {
+                const found = currentData.find(s => String(s.reg_no) === rNo);
+                return found || { name: "Past Student", reg_no: rNo };
+            })
+            .sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+
+        const combinedStudents = [
+            ...activeBatchStudents.map(s => ({ student: s, statusLabel: "Active", isPast: false })),
+            ...pastBatchStudents.map(s => {
+                const currentB = s.new_batch || s.batch_name;
+                const label = s.isArchived
+                    ? "Archived"
+                    : (currentB && currentB !== currentBatchName ? `Shifted (${currentB})` : "Past Student");
+                return { student: s, statusLabel: label, isPast: true };
+            })
+        ];
+
+        const attendanceSheet = combinedStudents.map(({ student, statusLabel, isPast }) => {
+            const name = student.name || "-";
+            const regNo = String(student.reg_no);
+            const joinDate = student.batch_join_date || "2000-01-01";
+
+            let presentCount = 0;
+            let totalEligible = 0;
+            const dateColumns: Record<string, string> = {};
+
+            validDates.forEach(date => {
+                const rec = allData[date];
+                const presentSet = new Set((rec.presentStudents || []).map(String));
+                const rosterSet = Array.isArray(rec.roster) && rec.roster.length > 0
+                    ? new Set(rec.roster.map(String))
+                    : null;
+
+                // Use saved roster snapshot first (preserves returning students & handles mid-quarter joiners)
+                const wasEligible = rosterSet
+                    ? (rosterSet.has(regNo) || presentSet.has(regNo))
+                    : (!isPast && date >= joinDate);
+
+                if (!wasEligible) {
+                    dateColumns[date] = "-";
+                } else {
+                    totalEligible += 1;
+                    if (presentSet.has(regNo)) {
+                        presentCount += 1;
+                        dateColumns[date] = "P";
+                    } else {
+                        dateColumns[date] = "A";
+                    }
+                }
+            });
+
+            const percent = totalEligible > 0 ? Math.round((presentCount / totalEligible) * 100) : 0;
+
+            return {
+                "STUDENT NAME": name,
+                "REG NO": regNo,
+                "STATUS": statusLabel,
+                "PRESENT": presentCount,
+                "TOTAL CLASSES": totalEligible,
+                "ATTENDANCE %": `${percent}%`,
+                ...dateColumns
+            };
+        });
+
+        // Sheet 2 keeps ALL sessions (including Cancelled & Holiday)
+        const notesSheet = allDates.map(date => ({
             "DATE": date,
             "SESSION TYPE": allData[date].sessionType || "Regular",
             "TOPICS / NOTES": allData[date].notes || "No notes"
         }));
 
+        const safeBatchFileName = currentBatchName.replace(/[\\/:*?"<>|]/g, '_');
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(attendanceSheet), "Attendance");
         XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(notesSheet), "Session Log");
-        XLSX.writeFile(wb, `ADC_Attendance_${currentBatchName}_${selectedMonth}.xlsx`);
+        XLSX.writeFile(wb, `ADC_Attendance_${safeBatchFileName}_AllTime.xlsx`);
     } catch (err) {
         console.error("Export error:", err);
         alert("Export failed.");
