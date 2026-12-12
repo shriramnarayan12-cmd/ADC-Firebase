@@ -52,6 +52,32 @@ interface FacultySystemProps {
 const getTodayISO = () => new Date().toLocaleDateString('en-CA');
 const getCurrentMonthISO = () => getTodayISO().substring(0, 7);
 
+const MONTH_NAMES = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+
+const formatDateDMY = (isoDate: string) => {
+  if (!isoDate) return '';
+  const parts = isoDate.split('-');
+  if (parts.length !== 3) return isoDate;
+  const [year, monthStr, dayStr] = parts;
+  const monthIdx = parseInt(monthStr, 10) - 1;
+  const dayNum = parseInt(dayStr, 10);
+  if (monthIdx < 0 || monthIdx > 11 || Number.isNaN(dayNum)) return isoDate;
+  return `${String(dayNum).padStart(2, '0')} ${MONTH_NAMES[monthIdx]} ${year}`;
+};
+
+const formatMonthMY = (isoMonth: string) => {
+  if (!isoMonth) return '';
+  const parts = isoMonth.split('-');
+  if (parts.length !== 2) return isoMonth;
+  const [year, monthStr] = parts;
+  const monthIdx = parseInt(monthStr, 10) - 1;
+  if (monthIdx < 0 || monthIdx > 11) return isoMonth;
+  return `${MONTH_NAMES[monthIdx]} ${year}`;
+};
+
 export default function FacultySystem({
   activeView,
   allBatches,
@@ -79,7 +105,6 @@ export default function FacultySystem({
   const [batchSearch, setBatchSearch] = useState('');
 
   // --- Screen B: Faculty Substitution Attendance Form State ---
-  const [editingSubId, setEditingSubId] = useState<string | null>(null);
   const [subForm, setSubForm] = useState({
     date: getTodayISO(),
     substituteFaculty: '',
@@ -87,14 +112,13 @@ export default function FacultySystem({
     ownerFaculty: '',
     reason: '',
   });
-  const [logMonthFilter, setLogMonthFilter] = useState<string>(getCurrentMonthISO());
-  const [showAllLogs, setShowAllLogs] = useState<boolean>(false);
 
   // --- Screen C: Faculty Summary & Monthly Reports State ---
   const [reportMode, setReportMode] = useState<'all' | 'monthly'>('monthly');
   const [summaryMonth, setSummaryMonth] = useState<string>(getCurrentMonthISO());
   const [summarySearch, setSummarySearch] = useState<string>('');
   const [expandedFacultyId, setExpandedFacultyId] = useState<string | null>(null);
+  const [expandedCoveredById, setExpandedCoveredById] = useState<string | null>(null);
 
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
     setToast({ message, type });
@@ -358,7 +382,6 @@ export default function FacultySystem({
   // ============================================================================
 
   const resetSubForm = () => {
-    setEditingSubId(null);
     setSubForm({
       date: getTodayISO(),
       substituteFaculty: '',
@@ -401,12 +424,10 @@ export default function FacultySystem({
     const newDocId = `${batchName}_${date}`.replace(/\//g, '-');
 
     // SAFEGUARD 3: Duplicate Block (Batch + Date)
-    const existingDuplicate = substitutions.find(
-      (s) => s.id === newDocId && s.id !== editingSubId
-    );
+    const existingDuplicate = substitutions.find((s) => s.id === newDocId);
     if (existingDuplicate) {
       alert(
-        `Duplicate Blocked: A substitution is already logged for "${batchName}" on ${date} (Substitute: ${existingDuplicate.substituteFaculty}). Contact Admin if this needs to be edited.`
+        `Duplicate Blocked: A substitution is already logged for "${batchName}" on ${formatDateDMY(date)} (Substitute: ${existingDuplicate.substituteFaculty}). Contact Admin if this needs to be edited.`
       );
       return;
     }
@@ -420,31 +441,20 @@ export default function FacultySystem({
         batchName,
         ownerFaculty,
         reason: cleanReason,
-        createdAt: editingSubId
-          ? substitutions.find((s) => s.id === editingSubId)?.createdAt || now
-          : now,
+        createdAt: now,
         updatedAt: now,
       };
-
-      // If Admin edited and changed the batch or date, delete old doc first
-      if (editingSubId && editingSubId !== newDocId) {
-        await deleteDoc(doc(db, 'faculty_substitutions', editingSubId));
-      }
 
       await setDoc(doc(db, 'faculty_substitutions', newDocId), payload);
 
       const savedRecord: SubstitutionRecord = { id: newDocId, ...payload };
 
       setSubstitutions((prev) => {
-        const filtered = prev.filter((s) => s.id !== editingSubId && s.id !== newDocId);
+        const filtered = prev.filter((s) => s.id !== newDocId);
         return [savedRecord, ...filtered].sort((a, b) => b.date.localeCompare(a.date));
       });
 
-      showToast(
-        editingSubId
-          ? 'Substitution entry updated!'
-          : 'Substitution attendance saved successfully!'
-      );
+      showToast('Substitution attendance saved successfully!');
       resetSubForm();
     } catch (err) {
       console.error('Error saving substitution:', err);
@@ -453,45 +463,6 @@ export default function FacultySystem({
       setIsSaving(false);
     }
   };
-
-  const handleEditSubstitution = (sub: SubstitutionRecord) => {
-    if (userRole !== 'admin') return;
-    setEditingSubId(sub.id);
-    setSubForm({
-      date: sub.date,
-      substituteFaculty: sub.substituteFaculty,
-      batchName: sub.batchName,
-      ownerFaculty: sub.ownerFaculty,
-      reason: sub.reason,
-    });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const handleDeleteSubstitution = async (sub: SubstitutionRecord) => {
-    if (userRole !== 'admin') return;
-    const ok = confirm(
-      `Delete substitution entry for "${sub.batchName}" on ${sub.date} (Substitute: ${sub.substituteFaculty})?`
-    );
-    if (!ok) return;
-
-    setIsSaving(true);
-    try {
-      await deleteDoc(doc(db, 'faculty_substitutions', sub.id));
-      setSubstitutions((prev) => prev.filter((s) => s.id !== sub.id));
-      if (editingSubId === sub.id) resetSubForm();
-      showToast('Substitution entry deleted.');
-    } catch (err) {
-      console.error('Error deleting substitution:', err);
-      showToast('Failed to delete substitution.', 'error');
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const filteredLogs = useMemo(() => {
-    if (showAllLogs) return substitutions;
-    return substitutions.filter((s) => s.date.startsWith(logMonthFilter));
-  }, [substitutions, showAllLogs, logMonthFilter]);
 
   // ============================================================================
   // CALCULATIONS: SCREEN C — FACULTY SUMMARY & MONTHLY REPORTS
@@ -555,11 +526,21 @@ export default function FacultySystem({
         );
 
         // Substitution classes taken by this faculty for other batches
-        const subsDoneList = rangeSubs.filter(
-          (s) => s.substituteFaculty.trim().toLowerCase() === facLower
-        );
+        const subsDoneList = rangeSubs
+          .filter((s) => s.substituteFaculty.trim().toLowerCase() === facLower)
+          .sort((a, b) => b.date.localeCompare(a.date));
+
+        // Rule A: Owned batches of this faculty covered by other faculty (matches Outside Sub Taken 100%)
+        const coveredByOthersList = rangeSubs
+          .filter(
+            (s) =>
+              fac.ownedBatches.includes(s.batchName) &&
+              s.substituteFaculty.trim().toLowerCase() !== facLower
+          )
+          .sort((a, b) => b.date.localeCompare(a.date));
 
         const totalSubsDone = subsDoneList.length;
+        const totalCoveredByOthers = coveredByOthersList.length;
         const grandTotalClasses = totalOwnBatchClassesDone + totalSubsDone;
 
         return {
@@ -568,6 +549,8 @@ export default function FacultySystem({
           totalOwnBatchClassesDone,
           subsDoneList,
           totalSubsDone,
+          coveredByOthersList,
+          totalCoveredByOthers,
           grandTotalClasses,
         };
       });
@@ -819,7 +802,7 @@ export default function FacultySystem({
       )}
 
       {/* ==================================================================== */}
-      {/* SCREEN B: FACULTY ATTENDANCE (SUBSTITUTION LOGGING)                  */}
+      {/* SCREEN B: FACULTY ATTENDANCE (SUBSTITUTION LOGGING — FORM ONLY)      */}
       {/* ==================================================================== */}
       {activeView === 'faculty-attendance-view' && (
         <div className="max-w-4xl mx-auto p-3 md:p-5">
@@ -845,20 +828,7 @@ export default function FacultySystem({
           </div>
 
           {/* Substitution Entry Form */}
-          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5 mb-6">
-            {editingSubId && (
-              <div className="mb-4 p-3 bg-amber-50 border border-amber-300 rounded-lg flex items-center justify-between text-sm text-amber-900">
-                <span className="font-semibold">Admin Edit Mode: Updating existing substitution entry</span>
-                <button
-                  type="button"
-                  onClick={resetSubForm}
-                  className="text-xs font-bold underline"
-                >
-                  Cancel Edit
-                </button>
-              </div>
-            )}
-
+          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
             {profiles.length === 0 && !isLoading ? (
               <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-sm">
                 No faculty members have been added yet. Ask Admin to add faculty names in{' '}
@@ -964,102 +934,17 @@ export default function FacultySystem({
                     disabled={isSaving}
                     className="w-full py-3 bg-[#800000] text-white font-bold rounded-lg text-sm hover:bg-[#660000] transition-colors disabled:opacity-60"
                   >
-                    {isSaving
-                      ? 'Saving...'
-                      : editingSubId
-                      ? '💾 Update Substitution Entry'
-                      : '✅ Save Substitution Attendance'}
+                    {isSaving ? 'Saving...' : '✅ Save Substitution Attendance'}
                   </button>
                 </div>
               </form>
-            )}
-          </div>
-
-          {/* Logged Substitutions History */}
-          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-4 border-b pb-3">
-              <h3 className="text-base font-bold text-gray-900 m-0">
-                Substitution Log ({filteredLogs.length})
-              </h3>
-              <div className="flex items-center gap-2">
-                {!showAllLogs && (
-                  <input
-                    type="month"
-                    value={logMonthFilter}
-                    onChange={(e) => setLogMonthFilter(e.target.value)}
-                    className="p-1.5 border border-gray-300 rounded-md text-xs"
-                  />
-                )}
-                <button
-                  type="button"
-                  onClick={() => setShowAllLogs(!showAllLogs)}
-                  className="px-3 py-1.5 bg-gray-100 border border-gray-300 rounded-md text-xs font-semibold text-gray-700 hover:bg-gray-200"
-                >
-                  {showAllLogs ? 'Filter by Month' : 'Show All Time'}
-                </button>
-              </div>
-            </div>
-
-            {isLoading ? (
-              <p className="text-sm text-gray-500 text-center py-6">Loading substitution log...</p>
-            ) : filteredLogs.length === 0 ? (
-              <p className="text-sm text-gray-500 text-center py-6 italic">
-                No substitution entries recorded for this period.
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {filteredLogs.map((sub) => (
-                  <div
-                    key={sub.id}
-                    className="p-4 border border-gray-200 rounded-lg bg-gray-50/60"
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <span className="inline-block text-xs font-bold bg-[#800000] text-white px-2.5 py-0.5 rounded-full mr-2">
-                          📅 {sub.date}
-                        </span>
-                        <span className="font-bold text-gray-900 text-sm">{sub.batchName}</span>
-                      </div>
-
-                      {userRole === 'admin' && (
-                        <div className="flex gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleEditSubstitution(sub)}
-                            className="px-2.5 py-1 bg-amber-600 text-white rounded text-xs font-bold hover:bg-amber-700 flex items-center gap-1"
-                          >
-                            <Edit2 className="w-3 h-3" /> Edit
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteSubstitution(sub)}
-                            className="px-2.5 py-1 bg-red-600 text-white rounded text-xs font-bold hover:bg-red-700 flex items-center gap-1"
-                          >
-                            <Trash2 className="w-3 h-3" /> Delete
-                          </button>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="mt-2 text-sm text-gray-800">
-                      <span className="font-semibold text-green-800">{sub.substituteFaculty}</span>{' '}
-                      <span className="text-gray-500">substituted for</span>{' '}
-                      <span className="font-semibold text-amber-800">{sub.ownerFaculty}</span>
-                    </div>
-
-                    <p className="mt-1.5 text-xs text-gray-600 bg-white p-2 rounded border border-gray-200 italic mb-0">
-                      &ldquo;{sub.reason}&rdquo;
-                    </p>
-                  </div>
-                ))}
-              </div>
             )}
           </div>
         </div>
       )}
 
       {/* ==================================================================== */}
-      {/* SCREEN C: FACULTY SUMMARY & MONTHLY REPORTS                          */}
+      {/* SCREEN C: FACULTY SUMMARY & MONTHLY REPORTS (READ-ONLY)              */}
       {/* ==================================================================== */}
       {activeView === 'faculty-summary-view' && (
         <div className="max-w-5xl mx-auto p-3 md:p-5">
@@ -1144,7 +1029,9 @@ export default function FacultySystem({
           ) : (
             <div className="space-y-5">
               {summaryCards.map((item, idx) => {
-                const isExpanded = expandedFacultyId === item.profile.id;
+                const isSubsDoneExpanded = expandedFacultyId === item.profile.id;
+                const isCoveredByExpanded = expandedCoveredById === item.profile.id;
+
                 return (
                   <div
                     key={item.profile.id}
@@ -1159,7 +1046,9 @@ export default function FacultySystem({
                         <p className="text-xs text-amber-200 mt-0.5 mb-0">
                           Owns {item.profile.ownedBatches.length}{' '}
                           {item.profile.ownedBatches.length === 1 ? 'batch' : 'batches'} •{' '}
-                          {reportMode === 'monthly' ? `Month: ${summaryMonth}` : 'All Time'}
+                          {reportMode === 'monthly'
+                            ? `Month: ${formatMonthMY(summaryMonth)}`
+                            : 'All Time'}
                         </p>
                       </div>
 
@@ -1232,12 +1121,12 @@ export default function FacultySystem({
                         )}
                       </div>
 
-                      {/* Substitutions Taken by This Faculty */}
+                      {/* Collapsible 1: Substitutions Taken by This Faculty */}
                       <div className="border-t border-gray-100 pt-3">
                         <button
                           type="button"
                           onClick={() =>
-                            setExpandedFacultyId(isExpanded ? null : item.profile.id)
+                            setExpandedFacultyId(isSubsDoneExpanded ? null : item.profile.id)
                           }
                           className="w-full flex items-center justify-between text-left text-sm font-bold text-gray-800 hover:text-[#800000]"
                         >
@@ -1245,14 +1134,14 @@ export default function FacultySystem({
                             Classes Done as Substitute for Other Batches ({item.totalSubsDone})
                           </span>
                           {item.totalSubsDone > 0 &&
-                            (isExpanded ? (
+                            (isSubsDoneExpanded ? (
                               <ChevronUp className="w-4 h-4" />
                             ) : (
                               <ChevronDown className="w-4 h-4" />
                             ))}
                         </button>
 
-                        {isExpanded && item.subsDoneList.length > 0 && (
+                        {isSubsDoneExpanded && item.subsDoneList.length > 0 && (
                           <div className="mt-3 space-y-2">
                             {item.subsDoneList.map((sub) => (
                               <div
@@ -1261,10 +1150,54 @@ export default function FacultySystem({
                               >
                                 <div className="flex flex-wrap justify-between gap-1 font-bold text-gray-900">
                                   <span>
-                                    📅 {sub.date} — {sub.batchName}
+                                    📅 {formatDateDMY(sub.date)} — {sub.batchName}
                                   </span>
                                   <span className="text-amber-800">
                                     Owner: {sub.ownerFaculty}
+                                  </span>
+                                </div>
+                                <p className="text-gray-600 italic mt-1 mb-0">
+                                  Reason: &ldquo;{sub.reason}&rdquo;
+                                </p>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Collapsible 2: Owned Batches Covered by Other Faculty (Rule A) */}
+                      <div className="border-t border-gray-100 pt-3">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedCoveredById(isCoveredByExpanded ? null : item.profile.id)
+                          }
+                          className="w-full flex items-center justify-between text-left text-sm font-bold text-gray-800 hover:text-[#800000]"
+                        >
+                          <span>
+                            Owned Batches Covered by Other Faculty ({item.totalCoveredByOthers})
+                          </span>
+                          {item.totalCoveredByOthers > 0 &&
+                            (isCoveredByExpanded ? (
+                              <ChevronUp className="w-4 h-4" />
+                            ) : (
+                              <ChevronDown className="w-4 h-4" />
+                            ))}
+                        </button>
+
+                        {isCoveredByExpanded && item.coveredByOthersList.length > 0 && (
+                          <div className="mt-3 space-y-2">
+                            {item.coveredByOthersList.map((sub) => (
+                              <div
+                                key={sub.id}
+                                className="p-3 bg-rose-50/60 border border-rose-200 rounded-lg text-xs"
+                              >
+                                <div className="flex flex-wrap justify-between gap-1 font-bold text-gray-900">
+                                  <span>
+                                    📅 {formatDateDMY(sub.date)} — {sub.batchName}
+                                  </span>
+                                  <span className="text-[#800000]">
+                                    Taken by: {sub.substituteFaculty}
                                   </span>
                                 </div>
                                 <p className="text-gray-600 italic mt-1 mb-0">
