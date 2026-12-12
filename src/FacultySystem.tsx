@@ -1175,7 +1175,7 @@ export default function FacultySystem({
                           className="w-full flex items-center justify-between text-left text-sm font-bold text-gray-800 hover:text-[#800000]"
                         >
                           <span>
-                            Owned Batches Covered by Other Faculty ({item.totalCoveredByOthers})
+                            Batches Covered by Other Faculty ({item.totalCoveredByOthers})
                           </span>
                           {item.totalCoveredByOthers > 0 &&
                             (isCoveredByExpanded ? (
